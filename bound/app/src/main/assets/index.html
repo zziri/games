@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>공튀기기</title>
+<!-- 안드로이드 앱 화면. 게임 코드는 assets/game/bound에 있다.
+     app.js가 찾는 요소 id는 웹 index.html과 같아야 한다. -->
+<style>
+@font-face { font-family: "Pretendard"; font-weight: 400; src: url(/fonts/Pretendard-Regular.woff2) format("woff2"); }
+@font-face { font-family: "Pretendard"; font-weight: 500; src: url(/fonts/Pretendard-Medium.woff2) format("woff2"); }
+@font-face { font-family: "Pretendard"; font-weight: 700; src: url(/fonts/Pretendard-Bold.woff2) format("woff2"); }
+@font-face { font-family: "Orbitron"; font-weight: 400 900; src: url(/fonts/Orbitron.ttf) format("truetype"); }
+
+:root {
+  --bg: #070812;
+  --surface: #11132a;
+  --ink: #eef0ff;
+  --soft: #9aa0c8;
+  --line: #2a2d55;
+  --accent: #63f3ff;
+  --accent-ink: #04131a;
+  --radius: 14px;
+  --head: "Orbitron", "Pretendard", sans-serif;
+  --body: "Pretendard", sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--body);
+  line-height: 1.6;
+  word-break: keep-all;
+  -webkit-text-size-adjust: 100%;
+  overflow: hidden;
+  /* 롱프레스 글자 선택·돋보기·메뉴 막기 */
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+
+/* 겹침 순서: 게임 화면 < 좌우 터치 < 타이틀·게임 오버, 일시정지 버튼 */
+:root {
+  --sl: max(16px, env(safe-area-inset-left));
+  --sr: max(16px, env(safe-area-inset-right));
+}
+/* 4:3 화면을 비율 그대로 최대 크기로, 가운데에 */
+#game {
+  position: fixed; inset: 0; margin: auto; display: block;
+  width: min(100vw, 100vh * 4 / 3); height: auto; aspect-ratio: 4 / 3;
+}
+.hud {
+  position: fixed; left: var(--sl); top: 14px; pointer-events: none;
+  display: flex; flex-direction: column; gap: 8px; font: 500 11px/1.3 var(--body); color: var(--soft);
+}
+.hud b { display: block; font: 700 18px/1.2 var(--body); color: var(--ink); font-variant-numeric: tabular-nums; }
+#touch { position: fixed; inset: 0; z-index: 1; touch-action: none; }
+/* 보이는 원보다 넓은 구석 전체가 눌린다 */
+#btn-pause {
+  position: fixed; top: 0; right: 0; z-index: 2; border: 0; background: none; touch-action: none;
+  padding: 14px var(--sr) 14px 14px;
+}
+#btn-pause span {
+  display: block; width: 44px; height: 44px; font: 700 15px/42px var(--body); color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 50%;
+}
+
+/* ── 타이틀·게임 오버·엔딩: 왼쪽 버튼, 오른쪽 설명 ── */
+.overlay {
+  position: fixed; inset: 0; z-index: 3; display: flex; align-items: center; gap: 24px;
+  padding: 16px var(--sr) 16px var(--sl); background: rgba(7,8,18,0.75); color: #fff; backdrop-filter: blur(3px);
+}
+.main { flex: 1; text-align: center; }
+.main .title { font: 700 36px/1.15 var(--body); text-shadow: 0 0 18px rgba(99,243,255,0.7); }
+.main .sub { font-size: 14px; opacity: 0.85; margin-top: 8px; }
+.main .buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 16px; }
+.main button {
+  font: 700 15px var(--body); color: var(--accent-ink); background: var(--accent);
+  border: 0; border-radius: 999px; padding: 12px 20px; box-shadow: 0 0 18px rgba(99,243,255,0.45);
+}
+.main button.alt { background: var(--surface); color: var(--ink); }
+.note { flex: 1; max-height: 100%; overflow-y: auto; font-size: 12px; line-height: 1.45; color: var(--soft); }
+.note b { color: var(--ink); }
+.note p { margin: 0 0 6px; }
+.blocks { list-style: none; margin: 0 0 6px; padding: 0; }
+.blocks li { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+.blocks canvas { width: 24px; height: 24px; flex: none; }
+</style>
+</head>
+<body>
+
+<canvas id="game" width="1280" height="960" role="img" aria-label="어두운 배경에서 빛나는 공이 블록 위를 튀어 다니는 게임 화면"></canvas>
+
+<div class="hud" aria-live="polite">
+  <span>STAGE<b id="hud-stage">1 / 20</b></span>
+  <span>BOUND<b id="hud-lives">10</b></span>
+  <span>SCORE<b id="hud-score">0</b></span>
+</div>
+
+<div id="touch"></div>
+<button type="button" id="btn-pause" aria-label="일시정지"><span>II</span></button>
+
+<div class="overlay" id="overlay">
+  <div class="main">
+    <div class="title" id="ov-title">공튀기기</div>
+    <div class="sub" id="ov-sub"></div>
+    <div class="buttons">
+      <button type="button" id="btn-start">처음부터 시작</button>
+      <button type="button" class="alt" id="btn-continue" hidden>이어하기</button>
+    </div>
+  </div>
+<div class="note">
+  <p><b>조작</b> 화면 오른쪽 절반을 누르면 오른쪽, 왼쪽 절반을 누르면 왼쪽으로 가속. 공은 블록에 닿을 때마다 알아서 튀어 오릅니다. <b>벽타기</b> 벽에 부딪히는 순간 반대쪽을 누르면 벽을 차고 튀어 오릅니다. 양쪽을 함께 누르고 있으면 먼저 누른 쪽 벽을 계속 차며 자동으로 오릅니다.</p>
+  <ul class="blocks" id="block-legend">
+    <li><canvas data-tile="#" width="64" height="64"></canvas><span><b>벽돌</b> 그냥 튀어 오릅니다.</span></li>
+    <li><canvas data-tile="J" width="64" height="64"></canvas><span><b>점프 블록</b> 밟으면 3칸 넘게 높이 튑니다.</span></li>
+    <li><canvas data-tile="B" width="64" height="64"></canvas><span><b>부서지는 블록</b> 한 번 밟으면 사라집니다.</span></li>
+    <li><canvas data-tile="X" width="64" height="64"></canvas><span><b>폭탄 블록</b> 위에서 밟으면 터집니다. 옆이나 아래는 괜찮습니다.</span></li>
+    <li><canvas data-tile=">" width="64" height="64"></canvas><span><b>화살표 블록</b> 밟으면 벽에 닿을 때까지 일직선으로 날아갑니다. 반대쪽을 누르면 떨어집니다.</span></li>
+  </ul>
+  <p><b>점수</b> 공이 튄 횟수 + 죽을 때마다 30점. <b>낮을수록 잘한 것</b>입니다. BOUND 0에서 한 번 더 죽으면 게임 오버.</p>
+</div>
+</div>
+
+<!-- app.js가 찾는 웹용 버튼. 앱에서는 아래 터치 처리가 대신한다 -->
+<div hidden><button id="btn-left"></button><button id="btn-right"></button></div>
+
+<script type="module" src="/game/bound/app.js"></script>
+<script>
+// 화면 가운데를 기준으로 왼쪽·오른쪽 터치를 방향키로 바꿔 app.js에 넘긴다.
+// 일시정지 버튼은 #touch 위에 있어서 그 터치는 여기로 오지 않는다(targetTouches).
+const touch = document.getElementById('touch');
+const held = { ArrowLeft: false, ArrowRight: false };
+const resumeTouches = new Set();   // 일시정지를 푼 손가락. 뗄 때까지 조작으로 치지 않는다
+
+function setKey(code, down) {
+  if (held[code] === down) return;
+  held[code] = down;
+  window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code }));
+}
+function steer(e) {
+  e.preventDefault();
+  const live = [...e.targetTouches].filter((t) => !resumeTouches.has(t.identifier));
+  const mid = window.innerWidth / 2;
+  setKey('ArrowLeft', live.some((t) => t.clientX < mid));
+  setKey('ArrowRight', live.some((t) => t.clientX >= mid));
+}
+function release(e) {
+  for (const t of e.changedTouches) resumeTouches.delete(t.identifier);
+  steer(e);
+}
+touch.addEventListener('touchstart', (e) => {
+  if (window.boundMode && window.boundMode() === 'paused') {
+    for (const t of e.changedTouches) resumeTouches.add(t.identifier);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
+  }
+  steer(e);
+}, { passive: false });
+touch.addEventListener('touchmove', steer, { passive: false });
+touch.addEventListener('touchend', release);
+touch.addEventListener('touchcancel', release);
+// 앱을 벗어나면 app.js가 키를 모두 풀므로 여기도 맞춘다
+window.addEventListener('blur', () => { held.ArrowLeft = held.ArrowRight = false; resumeTouches.clear(); });
+</script>
+</body>
+</html>
