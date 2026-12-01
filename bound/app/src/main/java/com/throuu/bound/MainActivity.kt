@@ -8,6 +8,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
@@ -35,6 +36,12 @@ class MainActivity : ComponentActivity() {
             .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
 
+        // 라이선스 화면이 열려 있을 때만(방문 기록이 있을 때만) 뒤로 가기를 가로채 화면을 닫는다
+        val back = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() = webView.goBack()
+        }
+        onBackPressedDispatcher.addCallback(this, back)
+
         webView = WebView(this).apply {
             setBackgroundColor(Color.parseColor("#070812"))
             settings.javaScriptEnabled = true
@@ -49,6 +56,10 @@ class MainActivity : ComponentActivity() {
             webViewClient = object : WebViewClientCompat() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                     assetLoader.shouldInterceptRequest(request.url)
+
+                override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                    back.isEnabled = view.canGoBack()
+                }
             }
         }
         // 전체화면. 카메라 구멍 여백은 index.html이 env(safe-area-inset-*)로 처리한다
