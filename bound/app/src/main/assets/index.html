@@ -89,6 +89,16 @@ body {
 .blocks { list-style: none; margin: 0 0 6px; padding: 0; }
 .blocks li { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
 .blocks canvas { width: 24px; height: 24px; flex: none; }
+
+/* ── 오픈소스 라이선스 ── */
+#btn-licenses {
+  position: absolute; left: var(--sl); bottom: 0; padding: 14px 0; border: 0; background: none;
+  font: 500 12px/1.3 var(--body); color: var(--soft); text-decoration: underline;
+}
+#licenses { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
+.lic-head { display: flex; align-items: center; justify-content: space-between; padding: 8px var(--sr) 8px var(--sl); border-bottom: 1px solid var(--line); }
+.lic-head button { min-height: 44px; padding: 0 18px; font: 700 14px var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; }
+#licenses-text { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 12px var(--sr) 24px var(--sl); white-space: pre-wrap; overflow-wrap: anywhere; font: 400 12px/1.5 var(--body); color: var(--soft); }
 </style>
 </head>
 <body>
@@ -124,6 +134,11 @@ body {
   </ul>
   <p><b>점수</b> 공이 튄 횟수 + 죽을 때마다 30점. <b>낮을수록 잘한 것</b>입니다. BOUND 0에서 한 번 더 죽으면 게임 오버.</p>
 </div>
+  <button type="button" id="btn-licenses">오픈소스 라이선스</button>
+  <div id="licenses" hidden>
+    <div class="lic-head"><b>오픈소스 라이선스</b><button type="button" id="btn-licenses-close">닫기</button></div>
+    <pre id="licenses-text"></pre>
+  </div>
 </div>
 
 <!-- app.js가 찾는 웹용 버튼. 앱에서는 아래 터치 처리가 대신한다 -->
@@ -165,6 +180,24 @@ touch.addEventListener('touchend', release);
 touch.addEventListener('touchcancel', release);
 // 앱을 벗어나면 app.js가 키를 모두 풀므로 여기도 맞춘다
 window.addEventListener('blur', () => { held.ArrowLeft = held.ArrowRight = false; resumeTouches.clear(); });
+
+// 오픈소스 라이선스. 열 때 방문 기록을 하나 쌓아 시스템 뒤로 가기로도 닫힌다(MainActivity).
+const licenses = document.getElementById('licenses');
+const licensesText = document.getElementById('licenses-text');
+const LICENSE_FILES = [
+  '/licenses/THIRD-PARTY-NOTICES.txt', '/licenses/Apache-2.0.txt',
+  '/fonts/OFL-Orbitron.txt', '/fonts/OFL-Pretendard.txt',
+];
+document.getElementById('btn-licenses').addEventListener('click', async () => {
+  if (!licenses.hidden) return;
+  licenses.hidden = false;
+  history.pushState('licenses', '');
+  const texts = await Promise.all(LICENSE_FILES.map((f) => fetch(f).then((r) => r.text())));
+  licensesText.textContent = texts.join('\n\n────────────────────\n\n');
+  licensesText.scrollTop = 0;
+});
+document.getElementById('btn-licenses-close').addEventListener('click', () => history.back());
+window.addEventListener('popstate', () => { licenses.hidden = true; });
 </script>
 </body>
 </html>
